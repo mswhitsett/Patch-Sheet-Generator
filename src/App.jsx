@@ -338,8 +338,12 @@ function createPatchSheetPdf(sheet, options = {}) {
     doc.rect(x, y, width, height);
     doc.setTextColor(0, 0, 0);
     doc.setFont("helvetica", bold ? "bold" : "normal");
-    doc.setFontSize(sheet.showInputNumbers ? 10 : 12);
-    doc.text(String(text || ""), x + 8, y + 14);
+    const fontSize = sheet.showInputNumbers ? 10 : 12;
+    const value = String(text || "");
+    doc.setFontSize(fontSize);
+    const textWidth = doc.getTextWidth(value);
+    if (textWidth > width - 16) doc.setFontSize(fontSize * (width - 16) / textWidth);
+    doc.text(value, x + 8, y + 14);
   }
 
   function drawCells(values, y, header = false) {
@@ -409,8 +413,10 @@ async function printPatchSheetPdf(sheet, options = {}) {
   }
 }
 
+const customInstrumentOption = "__custom__";
+
 function blankNewInput() {
-  return { instrument: "", sourceType: "DX1", input: 1, addStereoMate: false };
+  return { instrument: "", customInstrumentName: "", sourceType: "DX1", input: 1, addStereoMate: false };
 }
 
 export default function App() {
@@ -451,14 +457,14 @@ export default function App() {
     setSheets((current) => current.map((sheet) => sheet.id === activeSheet.id ? { ...sheet, status } : sheet));
   }
 
-  function updateRow(rowId, field, value) {
+  function updateRow(rowId, field, value, { autoRoute = true } = {}) {
     updateActiveSheet((sheet) => ({
       ...sheet,
       rows: sheet.rows.map((row) => {
         if (row.id !== rowId) return row;
         const updated = { ...row, [field]: value };
         if (field === "sourceType") updated.input = 1;
-        if (field === "instrument" && danteInstruments.includes(value)) updated.sourceType = "Dante";
+        if (field === "instrument" && autoRoute && danteInstruments.includes(value)) updated.sourceType = "Dante";
         return updated;
       })
     }));
@@ -471,15 +477,18 @@ export default function App() {
     setIsAddPopoverOpen((current) => !current);
   }
 
+  const isCustomInstrument = newInput.instrument === customInstrumentOption;
+  const newInstrumentName = isCustomInstrument ? newInput.customInstrumentName.trim() : newInput.instrument;
+
   function addInput({ keepOpen = false } = {}) {
-    if (!newInput.instrument) return;
-    const rowsToAdd = [{ id: createId(), instrument: newInput.instrument, sourceType: newInput.sourceType, input: Number(newInput.input) }];
+    if (!newInstrumentName) return;
+    const rowsToAdd = [{ id: createId(), instrument: newInstrumentName, sourceType: newInput.sourceType, input: Number(newInput.input) }];
     const mate = getStereoMate(newInput.instrument);
-    if (newInput.addStereoMate && mate) {
+    if (!isCustomInstrument && newInput.addStereoMate && mate) {
       rowsToAdd.push({ id: createId(), instrument: mate, sourceType: newInput.sourceType, input: Number(newInput.input) + 1 });
     }
     updateActiveSheet((sheet) => ({ ...sheet, rows: [...sheet.rows, ...rowsToAdd] }));
-    setLastAddedInput({ instrument: newInput.instrument, sourceType: newInput.sourceType, input: Number(newInput.input) });
+    setLastAddedInput({ instrument: newInstrumentName, sourceType: newInput.sourceType, input: Number(newInput.input) });
     if (!keepOpen) {
       setIsAddPopoverOpen(false);
       setNewInput(blankNewInput());
@@ -587,7 +596,17 @@ export default function App() {
               <div className="addInputPopover">
                 <h2>Add Input</h2>
                 <div className="modalGrid">
-                  <label><span>Instrument</span><select value={newInput.instrument} onChange={(e) => { const instrument = e.target.value; setNewInput((current) => ({ ...current, instrument, sourceType: danteInstruments.includes(instrument) ? "Dante" : current.sourceType, addStereoMate: isLeftStereoInstrument(instrument) ? current.addStereoMate : false })); }}><option value="">Select Instrument</option>{instrumentGroups.map((group) => <optgroup key={group.label} label={group.label}>{group.instruments.map((instrument) => <option key={instrument} value={instrument}>{instrument}</option>)}</optgroup>)}</select></label>
+                  <label><span>Instrument</span><select value={newInput.instrument} onChange={(e) => { const instrument = e.target.value; setNewInput((current) => ({ ...current, instrument, sourceType: danteInstruments.includes(instrument) ? "Dante" : current.sourceType, addStereoMate: isLeftStereoInstrument(instrument) ? current.addStereoMate : false })); }}><option value="">Select Instrument</option><option value={customInstrumentOption}>Custom instrument…</option>{instrumentGroups.map((group) => <optgroup key={group.label} label={group.label}>{group.instruments.map((instrument) => <option key={instrument} value={instrument}>{instrument}</option>)}</optgroup>)}</select></label>
+                  {isCustomInstrument && (
+                    <label><span>Instrument name</span><input
+                      autoFocus
+                      value={newInput.customInstrumentName}
+                      onChange={(event) => {
+                        const customInstrumentName = event.target.value;
+                        setNewInput((current) => ({ ...current, customInstrumentName }));
+                      }}
+                    /></label>
+                  )}
                   <label><span>Source</span><select className={popupConflict ? "inputConflict" : ""} value={newInput.sourceType} onChange={(e) => setNewInput((current) => ({ ...current, sourceType: e.target.value, input: 1 }))}>{sourceTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></label>
                   <label><span>Channel</span><select className={popupConflict ? "inputConflict" : ""} value={newInput.input} onChange={(e) => setNewInput((current) => ({ ...current, input: Number(e.target.value) }))}>{inputOptions.map((input) => <option key={input} value={input}>ch{input}</option>)}</select></label>
                 </div>
@@ -595,7 +614,7 @@ export default function App() {
                 {lastAddedInput && <p className="lastAdded">Last added: {lastAddedInput.instrument} on {lastAddedInput.sourceType} ch{lastAddedInput.input}</p>}
                 {canAddStereoMate && <label className="checkboxRow"><input type="checkbox" checked={newInput.addStereoMate} onChange={(e) => setNewInput((current) => ({ ...current, addStereoMate: e.target.checked }))} /> Add stereo mate: {modalStereoMate} on ch{Number(newInput.input) + 1}</label>}
                 {canAddStereoMate && Number(newInput.input) % 2 === 0 && <p className="modalWarning">This stereo pair starts on an even input. Consider starting on an odd channel.</p>}
-                <div className="modalActions"><button onClick={() => setIsAddPopoverOpen(false)}>Cancel</button><button disabled={!newInput.instrument} onClick={() => addInput({ keepOpen: true })}>Add Another</button><button className="primary" disabled={!newInput.instrument} onClick={() => addInput()}>Add Input</button></div>
+                <div className="modalActions"><button onClick={() => setIsAddPopoverOpen(false)}>Cancel</button><button disabled={!newInstrumentName} onClick={() => addInput({ keepOpen: true })}>Add Another</button><button className="primary" disabled={!newInstrumentName} onClick={() => addInput()}>Add Input</button></div>
               </div>
             )}
           </div>
@@ -634,7 +653,18 @@ export default function App() {
                 const translated = translatePatch(row.sourceType, row.input);
                 const hasConflict = conflicts.some((conflict) => conflict.input === formatPhysicalPatch(row));
                 return <tr key={row.id} className={hasConflict ? "conflictRow" : ""}>
-                  <td><select disabled={isFinal} value={row.instrument} onChange={(e) => updateRow(row.id, "instrument", e.target.value)}><option value="">Select Instrument</option>{instrumentGroups.map((group) => <optgroup key={group.label} label={group.label}>{group.instruments.map((instrument) => <option key={instrument} value={instrument}>{instrument}</option>)}</optgroup>)}</select></td>
+                  <td>
+                    {row.instrument && !instrumentOptions.includes(row.instrument) ? (
+                      <input aria-label="Instrument name" key={row.instrument} defaultValue={row.instrument} disabled={isFinal}
+                        onBlur={(event) => {
+                          const instrument = event.target.value.trim() || row.instrument;
+                          event.target.value = instrument;
+                          updateRow(row.id, "instrument", instrument, { autoRoute: false });
+                        }} />
+                    ) : (
+                      <select disabled={isFinal} value={row.instrument} onChange={(e) => updateRow(row.id, "instrument", e.target.value)}><option value="">Select Instrument</option>{instrumentGroups.map((group) => <optgroup key={group.label} label={group.label}>{group.instruments.map((instrument) => <option key={instrument} value={instrument}>{instrument}</option>)}</optgroup>)}</select>
+                    )}
+                  </td>
                   <td><select disabled={isFinal} value={row.sourceType} onChange={(e) => updateRow(row.id, "sourceType", e.target.value)}>{sourceTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></td>
                   <td><select disabled={isFinal} value={row.input} onChange={(e) => updateRow(row.id, "input", Number(e.target.value))}>{inputOptions.map((input) => <option key={input} value={input}>ch{input}</option>)}</select></td>
                   <td className="patch">{translated.foh}</td><td className="patch">{translated.broadcast}</td>
