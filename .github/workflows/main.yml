@@ -8,7 +8,7 @@ on:
 
 jobs:
   build-macos:
-    runs-on: macos-15
+    runs-on: macos-15-intel
 
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +20,8 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
 
       - name: Install dependencies
         run: npm install
@@ -45,10 +47,14 @@ jobs:
         working-directory: src-tauri
 
       - name: Build Tauri App
-        run: npm run tauri:build
+        run: npm run tauri:build -- --target aarch64-apple-darwin
+
+      - name: Verify Apple Silicon build
+        run: lipo -verify_arch arm64 src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Patch.app/Contents/MacOS/waymaker-patch-sheet
 
       - name: Upload Mac Build
         uses: actions/upload-artifact@v4
         with:
           name: waymaker-patch-sheet-mac
-          path: src-tauri/target/release/bundle/**
+          path: src-tauri/target/aarch64-apple-darwin/release/bundle/**
+          if-no-files-found: error
