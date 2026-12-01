@@ -23,11 +23,11 @@ const instrumentGroups = [
   { label: "Electric / Acoustic Guitars", instruments: ["EG1 L", "EG1 R", "EG2 L", "EG2 R", "Acoustic 1", "Acoustic 2"] },
   { label: "Vocals", instruments: ["BGVS 1", "BGVS 2", "BGVS 3", "BGVS 4"] },
   { label: "Talkback", instruments: ["Talkback Drums", "Talkback Keys", "Talkback MD", "Talkback"] },
-  { label: "Dante / Tracks", instruments: ["Tracks Pad L", "Tracks Pad R", "Tracks EG L", "Tracks EG R", "Tracks Orch L", "Tracks Orch R", "Tracks Bass", "Tracks Perc", "Click"] },
+  { label: "Dante / Tracks", instruments: ["Tracks Pad L", "Tracks Pad R", "Tracks EG L", "Tracks EG R", "Tracks Orch L", "Tracks Orch R", "Tracks Bass", "Tracks Perc", "Click", "Guide"] },
   { label: "Wireless", instruments: wirelessInstruments }
 ];
 
-const danteInstruments = ["Tracks Pad L", "Tracks Pad R", "Tracks EG L", "Tracks EG R", "Tracks Orch L", "Tracks Orch R", "Tracks Bass", "Tracks Perc", "Click", "Keys L", "Keys R"];
+const danteInstruments = ["Tracks Pad L", "Tracks Pad R", "Tracks EG L", "Tracks EG R", "Tracks Orch L", "Tracks Orch R", "Tracks Bass", "Tracks Perc", "Click", "Guide", "Keys L", "Keys R"];
 const instrumentOptions = instrumentGroups.flatMap((group) => group.instruments);
 
 const sortOrder = {
@@ -124,9 +124,9 @@ export function translatePatch(sourceType, physicalInput) {
 }
 
 function groupForInstrument(instrument, sourceType) {
-  if (wirelessInstruments.includes(instrument)) return "Wireless";
-  if (sourceType === "Dante" || danteInstruments.includes(instrument)) return "Dante / Tracks";
+  if (sourceType === "Dante") return "Dante / Tracks";
   const match = instrumentGroups.find((group) => group.instruments.includes(instrument));
+  if (match?.label === "Dante / Tracks") return "Other";
   return match?.label || "Other";
 }
 
