@@ -280,8 +280,8 @@ function safeFileName(value) {
 
 const consoleInputs = [
   { field: "fohIp", label: "FOH IP#" },
-  { field: "broadcastIp", label: "Broadcast IP#" },
-  { field: "monitorsIp", label: "Monitors IP#" }
+  { field: "monitorsIp", label: "Monitors IP#" },
+  { field: "broadcastIp", label: "Broadcast IP#" }
 ];
 
 function exportHeaders(showInputNumbers) {
@@ -308,7 +308,7 @@ function createPatchSheetPdf(sheet, options = {}) {
   const subtitleY = titleY + 20;
   const tableTop = margin.top + (sheet.name ? 66 : 48);
   const rowHeight = 20;
-  const colWidths = sheet.showInputNumbers ? [105, 100, 100, 65, 88, 82] : [170, 150, 160];
+  const colWidths = sheet.showInputNumbers ? [105, 100, 100, 65, 82, 88] : [170, 150, 160];
   const tableWidth = colWidths.reduce((sum, width) => sum + width, 0);
   const startX = (pageWidth - tableWidth) / 2;
   const bottomLimit = pageHeight - margin.bottom;
@@ -628,7 +628,7 @@ export default function App() {
                 const showInputNumbers = event.target.checked;
                 updateActiveSheet((sheet) => ({ ...sheet, showInputNumbers }));
               }} />
-              Show console IP numbers (FOH, Broadcast, Monitors)
+              Show console IP numbers (FOH, Monitors, Broadcast)
             </label>
             <div className="tableWrap"><table><thead><tr><th>Instrument</th><th>Source</th><th>Physical Input</th><th>FOH Patch</th><th>Broadcast Patch</th>{activeSheet.showInputNumbers && consoleInputs.map(({ field, label }) => <th key={field}>{label}</th>)}<th></th></tr></thead><tbody>
               {visibleRows.map((row) => {
