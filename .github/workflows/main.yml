@@ -50,7 +50,7 @@ jobs:
         run: npm run tauri:build -- --target aarch64-apple-darwin
 
       - name: Verify Apple Silicon build
-        run: lipo -verify_arch arm64 src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Patch.app/Contents/MacOS/waymaker-patch-sheet
+        run: lipo src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Patch.app/Contents/MacOS/waymaker-patch-sheet -verify_arch arm64
 
       - name: Upload Mac Build
         uses: actions/upload-artifact@v4
