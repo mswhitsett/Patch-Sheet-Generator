@@ -105,7 +105,7 @@ function nextSunday(fromDate = new Date()) {
   const date = new Date(fromDate);
   const daysUntilSunday = (7 - date.getDay()) % 7 || 7;
   date.setDate(date.getDate() + daysUntilSunday);
-  return date.toISOString().slice(0, 10);
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
 }
 
 function getInputOptions(sourceType) {
@@ -398,6 +398,7 @@ export default function App() {
   const [activeSheetId, setActiveSheetId] = useState(() => localStorage.getItem("activePatchSheetId") || "sheet-1");
   const [isExportView, setIsExportView] = useState(false);
   const [isAddPopoverOpen, setIsAddPopoverOpen] = useState(false);
+  const [duplicateDate, setDuplicateDate] = useState(null);
   const [newInput, setNewInput] = useState(blankNewInput);
   const [lastAddedInput, setLastAddedInput] = useState(null);
   const [hideWireless, setHideWireless] = useState(() => localStorage.getItem("hideWirelessMics") === "true");
@@ -412,6 +413,7 @@ export default function App() {
   }, [hideWireless]);
 
   const activeSheet = sheets.find((sheet) => sheet.id === activeSheetId) || sheets[0];
+  const isFinal = activeSheet.status === "final";
   const archivedSheets = useMemo(() => sortSheetsNewestFirst(sheets), [sheets]);
   const previousSheet = useMemo(() => getPreviousSheet(sheets, activeSheet), [sheets, activeSheet]);
   const changes = useMemo(() => previousSheet ? compareRows(previousSheet.rows, activeSheet.rows) : [], [previousSheet, activeSheet]);
@@ -421,7 +423,12 @@ export default function App() {
   const popupConflict = getInputAssignment(activeSheet.rows, newInput.sourceType, newInput.input);
 
   function updateActiveSheet(updater) {
-    setSheets((current) => current.map((sheet) => sheet.id === activeSheet.id ? updater(sheet) : sheet));
+    setSheets((current) => current.map((sheet) => sheet.id === activeSheet.id && sheet.status !== "final" ? updater(sheet) : sheet));
+  }
+
+  function changeStatus(status) {
+    setIsAddPopoverOpen(false);
+    setSheets((current) => current.map((sheet) => sheet.id === activeSheet.id ? { ...sheet, status } : sheet));
   }
 
   function updateRow(rowId, field, value) {
@@ -438,6 +445,7 @@ export default function App() {
   }
 
   function openAddInputPopover() {
+    setDuplicateDate(null);
     setNewInput(blankNewInput());
     setLastAddedInput(null);
     setIsAddPopoverOpen((current) => !current);
@@ -462,17 +470,21 @@ export default function App() {
     updateActiveSheet((sheet) => ({ ...sheet, rows: sheet.rows.filter((row) => row.id !== rowId) }));
   }
 
-  function duplicateSheet() {
-    const date = nextSunday();
+  function duplicateSheet(event) {
+    event.preventDefault();
+    const date = duplicateDate;
+    if (!date) return;
     const newSheet = {
       id: createId(),
       title: `Patch Sheet - ${formatDateForTitle(date)}`,
       date,
+      status: "draft",
       name: activeSheet.name || "",
       rows: activeSheet.rows.map((row) => ({ ...row, id: createId() }))
     };
     setSheets((current) => [...current, newSheet]);
     setActiveSheetId(newSheet.id);
+    setDuplicateDate(null);
   }
 
   function updateSheetDate(date) {
@@ -484,6 +496,8 @@ export default function App() {
   }
 
   function exportPdf() {
+    setDuplicateDate(null);
+    setIsAddPopoverOpen(false);
     setIsExportView(true);
   }
 
@@ -530,9 +544,24 @@ export default function App() {
       <header className="topbar">
         <div><div className="eyebrow">Waymaker AVL</div><h1>Patch Sheet App</h1></div>
         <div className="actions">
-          <button className="primary" onClick={duplicateSheet}>Duplicate Last Sunday</button>
           <div className="addInputAnchor">
-            <button onClick={openAddInputPopover}>Add Input</button>
+            <button className="primary" onClick={() => {
+              setIsAddPopoverOpen(false);
+              setDuplicateDate(nextSunday());
+            }}>Duplicate This Sheet</button>
+            {duplicateDate !== null && (
+              <form className="addInputPopover" onSubmit={duplicateSheet}>
+                <h2>Duplicate This Sheet</h2>
+                <label>New sheet date <input autoFocus required type="date" value={duplicateDate} onChange={(e) => setDuplicateDate(e.target.value)} /></label>
+                <div className="modalActions">
+                  <button type="button" onClick={() => setDuplicateDate(null)}>Cancel</button>
+                  <button className="primary" type="submit">Create Draft</button>
+                </div>
+              </form>
+            )}
+          </div>
+          <div className="addInputAnchor">
+            <button disabled={isFinal} onClick={openAddInputPopover}>Add Input</button>
             {isAddPopoverOpen && (
               <div className="addInputPopover">
                 <h2>Add Input</h2>
@@ -549,34 +578,38 @@ export default function App() {
               </div>
             )}
           </div>
-          <button onClick={sortActiveSheet}>Sort Sheet</button>
+          <button disabled={isFinal} onClick={sortActiveSheet}>Sort Sheet</button>
           <button onClick={() => setHideWireless((current) => !current)}>{hideWireless ? "Show Wireless" : "Hide Wireless"}</button>
           <button onClick={exportPdf}>Export PDF</button>
         </div>
       </header>
 
       <div className="layout">
-        <aside className="archive"><h2>Archive</h2>{archivedSheets.map((sheet) => <button key={sheet.id} className={sheet.id === activeSheet.id ? "active" : ""} onClick={() => setActiveSheetId(sheet.id)}><strong>{sheet.title}</strong>{sheet.name && <em>{sheet.name}</em>}<span>{sheet.date}</span></button>)}</aside>
+        <aside className="archive"><h2>Archive</h2>{archivedSheets.map((sheet) => <button key={sheet.id} className={sheet.id === activeSheet.id ? "active" : ""} onClick={() => { setDuplicateDate(null); setIsAddPopoverOpen(false); setActiveSheetId(sheet.id); }}><strong>{sheet.title}</strong>{sheet.name && <em>{sheet.name}</em>}<span>{sheet.date}</span></button>)}</aside>
 
         <main>
           {conflicts.length > 0 && <section className="warning"><strong>Patch conflicts found:</strong>{conflicts.map((conflict) => <div key={conflict.key}>{conflict.input}: {conflict.instruments.join(", ")}</div>)}</section>}
           {stereoWarnings.length > 0 && <section className="warning"><strong>Stereo pair alerts:</strong>{stereoWarnings.map((warning) => <div key={warning}>{warning}</div>)}</section>}
 
           <section className="card">
-            <input className="titleInput" value={activeSheet.title} onChange={(e) => updateActiveSheet((sheet) => ({ ...sheet, title: e.target.value }))} />
+            <input disabled={isFinal} className="titleInput" value={activeSheet.title} onChange={(e) => updateActiveSheet((sheet) => ({ ...sheet, title: e.target.value }))} />
             <div className="sheetMetaGrid">
-              <label><span>Date</span><input className="dateInput" type="date" value={activeSheet.date} onChange={(e) => updateSheetDate(e.target.value)} /></label>
-              <label><span>Sheet Name</span><input value={activeSheet.name || ""} placeholder="Optional name, e.g. Baptism Sunday" onChange={(e) => updateActiveSheet((sheet) => ({ ...sheet, name: e.target.value }))} /></label>
+              <label><span>Status</span><select value={isFinal ? "final" : "draft"} onChange={(e) => changeStatus(e.target.value)}>
+                <option value="draft">Draft</option>
+                <option value="final">Final (locked)</option>
+              </select></label>
+              <label><span>Date</span><input disabled={isFinal} className="dateInput" type="date" value={activeSheet.date} onChange={(e) => updateSheetDate(e.target.value)} /></label>
+              <label><span>Sheet Name</span><input disabled={isFinal} value={activeSheet.name || ""} placeholder="Optional name, e.g. Baptism Sunday" onChange={(e) => updateActiveSheet((sheet) => ({ ...sheet, name: e.target.value }))} /></label>
             </div>
             <div className="tableWrap"><table><thead><tr><th>Instrument</th><th>Source</th><th>Physical Input</th><th>FOH Patch</th><th>Broadcast Patch</th><th></th></tr></thead><tbody>
               {visibleRows.map((row) => {
                 const translated = translatePatch(row.sourceType, row.input);
                 const hasConflict = conflicts.some((conflict) => conflict.input === formatPhysicalPatch(row));
                 return <tr key={row.id} className={hasConflict ? "conflictRow" : ""}>
-                  <td><select value={row.instrument} onChange={(e) => updateRow(row.id, "instrument", e.target.value)}><option value="">Select Instrument</option>{instrumentGroups.map((group) => <optgroup key={group.label} label={group.label}>{group.instruments.map((instrument) => <option key={instrument} value={instrument}>{instrument}</option>)}</optgroup>)}</select></td>
-                  <td><select value={row.sourceType} onChange={(e) => updateRow(row.id, "sourceType", e.target.value)}>{sourceTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></td>
-                  <td><select value={row.input} onChange={(e) => updateRow(row.id, "input", Number(e.target.value))}>{getInputOptions(row.sourceType).map((input) => <option key={input} value={input}>ch{input}</option>)}</select></td>
-                  <td className="patch">{translated.foh}</td><td className="patch">{translated.broadcast}</td><td><button onClick={() => deleteRow(row.id)}>Delete</button></td>
+                  <td><select disabled={isFinal} value={row.instrument} onChange={(e) => updateRow(row.id, "instrument", e.target.value)}><option value="">Select Instrument</option>{instrumentGroups.map((group) => <optgroup key={group.label} label={group.label}>{group.instruments.map((instrument) => <option key={instrument} value={instrument}>{instrument}</option>)}</optgroup>)}</select></td>
+                  <td><select disabled={isFinal} value={row.sourceType} onChange={(e) => updateRow(row.id, "sourceType", e.target.value)}>{sourceTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></td>
+                  <td><select disabled={isFinal} value={row.input} onChange={(e) => updateRow(row.id, "input", Number(e.target.value))}>{getInputOptions(row.sourceType).map((input) => <option key={input} value={input}>ch{input}</option>)}</select></td>
+                  <td className="patch">{translated.foh}</td><td className="patch">{translated.broadcast}</td><td><button disabled={isFinal} onClick={() => deleteRow(row.id)}>Delete</button></td>
                 </tr>
               })}
             </tbody></table></div>
