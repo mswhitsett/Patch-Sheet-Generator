@@ -276,22 +276,23 @@ function safeFileName(value) {
     .replaceAll(" ", "_");
 }
 
-const consoleInputs = [
+const optionalPatchColumns = [
   { field: "fohIp", label: "FOH IP#" },
   { field: "monitorsIp", label: "Monitors IP#" },
-  { field: "broadcastIp", label: "Broadcast IP#" }
+  { field: "broadcastIp", label: "Broadcast IP#" },
+  { field: "me1Patch", label: "ME1 Patch" }
 ];
 
 function exportHeaders(showInputNumbers) {
   const headers = ["Instrument", "FOH Patch", "Broadcast Patch"];
-  if (showInputNumbers) headers.push(...consoleInputs.map(({ label }) => label));
+  if (showInputNumbers) headers.push(...optionalPatchColumns.map(({ label }) => label));
   return headers;
 }
 
 function exportValues(row, showInputNumbers) {
   const patch = translatePatch(row.sourceType, row.input);
   const values = [row.instrument, patch.foh, patch.broadcast];
-  if (showInputNumbers) values.push(...consoleInputs.map(({ field }) => row[field] ?? ""));
+  if (showInputNumbers) values.push(...optionalPatchColumns.map(({ field }) => row[field] ?? ""));
   return values;
 }
 
@@ -306,7 +307,7 @@ function createPatchSheetPdf(sheet, options = {}) {
   const subtitleY = titleY + 20;
   const tableTop = margin.top + (sheet.name ? 66 : 48);
   const rowHeight = 20;
-  const colWidths = sheet.showInputNumbers ? [105, 100, 100, 65, 82, 88] : [170, 150, 160];
+  const colWidths = sheet.showInputNumbers ? [110, 86, 92, 48, 66, 76, 62] : [170, 150, 160];
   const tableWidth = colWidths.reduce((sum, width) => sum + width, 0);
   const startX = (pageWidth - tableWidth) / 2;
   const bottomLimit = pageHeight - margin.bottom;
@@ -626,9 +627,9 @@ export default function App() {
                 const showInputNumbers = event.target.checked;
                 updateActiveSheet((sheet) => ({ ...sheet, showInputNumbers }));
               }} />
-              Show console IP numbers (FOH, Monitors, Broadcast)
+              Show console IP numbers and ME1 Patch
             </label>
-            <div className="tableWrap"><table><thead><tr><th>Instrument</th><th>Source</th><th>Physical Input</th><th>FOH Patch</th><th>Broadcast Patch</th>{activeSheet.showInputNumbers && consoleInputs.map(({ field, label }) => <th key={field}>{label}</th>)}<th></th></tr></thead><tbody>
+            <div className="tableWrap"><table><thead><tr><th>Instrument</th><th>Source</th><th>Physical Input</th><th>FOH Patch</th><th>Broadcast Patch</th>{activeSheet.showInputNumbers && optionalPatchColumns.map(({ field, label }) => <th key={field}>{label}</th>)}<th></th></tr></thead><tbody>
               {visibleRows.map((row) => {
                 const translated = translatePatch(row.sourceType, row.input);
                 const hasConflict = conflicts.some((conflict) => conflict.input === formatPhysicalPatch(row));
@@ -637,7 +638,7 @@ export default function App() {
                   <td><select disabled={isFinal} value={row.sourceType} onChange={(e) => updateRow(row.id, "sourceType", e.target.value)}>{sourceTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></td>
                   <td><select disabled={isFinal} value={row.input} onChange={(e) => updateRow(row.id, "input", Number(e.target.value))}>{inputOptions.map((input) => <option key={input} value={input}>ch{input}</option>)}</select></td>
                   <td className="patch">{translated.foh}</td><td className="patch">{translated.broadcast}</td>
-                  {activeSheet.showInputNumbers && consoleInputs.map(({ field, label }) => (
+                  {activeSheet.showInputNumbers && optionalPatchColumns.map(({ field, label }) => (
                     <td key={field}>
                       <input aria-label={label + " for " + row.instrument} style={{ width: "6ch" }} type="text" inputMode="numeric" disabled={isFinal}
                         value={row[field] ?? ""} onChange={(event) => {
