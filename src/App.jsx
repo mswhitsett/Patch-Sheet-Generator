@@ -278,6 +278,19 @@ function safeFileName(value) {
     .replaceAll(" ", "_");
 }
 
+function exportHeaders(showInputNumbers) {
+  const headers = ["Instrument", "FOH Patch", "Broadcast Patch"];
+  if (showInputNumbers) headers.push("FOH IP#", "Broadcast IP#");
+  return headers;
+}
+
+function exportValues(row, showInputNumbers) {
+  const patch = translatePatch(row.sourceType, row.input);
+  const values = [row.instrument, patch.foh, patch.broadcast];
+  if (showInputNumbers) values.push(row.fohIp ?? "", row.broadcastIp ?? "");
+  return values;
+}
+
 function createPatchSheetPdf(sheet, options = {}) {
   const { autoPrint = false, includeWireless = true } = options;
   const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "letter" });
@@ -289,7 +302,7 @@ function createPatchSheetPdf(sheet, options = {}) {
   const subtitleY = titleY + 20;
   const tableTop = margin.top + (sheet.name ? 66 : 48);
   const rowHeight = 20;
-  const colWidths = [170, 150, 160];
+  const colWidths = sheet.showInputNumbers ? [120, 120, 128, 70, 102] : [170, 150, 160];
   const tableWidth = colWidths.reduce((sum, width) => sum + width, 0);
   const startX = (pageWidth - tableWidth) / 2;
   const bottomLimit = pageHeight - margin.bottom;
@@ -324,11 +337,17 @@ function createPatchSheetPdf(sheet, options = {}) {
     doc.text(String(text || ""), x + 8, y + 14);
   }
 
-  function drawHeader(y) {
-    drawCell("Instrument", startX, y, colWidths[0], rowHeight, true);
-    drawCell("FOH Patch", startX + colWidths[0], y, colWidths[1], rowHeight, true);
-    drawCell("Broadcast Patch", startX + colWidths[0] + colWidths[1], y, colWidths[2], rowHeight, true);
+  function drawCells(values, y, header = false) {
+    let x = startX;
+    values.forEach((value, index) => {
+      drawCell(value, x, y, colWidths[index], rowHeight, header);
+      x += colWidths[index];
+    });
     return y + rowHeight;
+  }
+
+  function drawHeader(y) {
+    return drawCells(exportHeaders(sheet.showInputNumbers), y, true);
   }
 
   function ensureSpace(y, neededRows = 1) {
@@ -339,11 +358,7 @@ function createPatchSheetPdf(sheet, options = {}) {
   }
 
   function drawRow(row, y) {
-    const translated = translatePatch(row.sourceType, row.input);
-    drawCell(row.instrument, startX, y, colWidths[0], rowHeight);
-    drawCell(translated.foh, startX + colWidths[0], y, colWidths[1], rowHeight);
-    drawCell(translated.broadcast, startX + colWidths[0] + colWidths[1], y, colWidths[2], rowHeight);
-    return y + rowHeight;
+    return drawCells(exportValues(row, sheet.showInputNumbers), y);
   }
 
   function drawSection(label, rows, y) {
@@ -479,6 +494,7 @@ export default function App() {
       title: `Patch Sheet - ${formatDateForTitle(date)}`,
       date,
       status: "draft",
+      showInputNumbers: Boolean(activeSheet.showInputNumbers),
       name: activeSheet.name || "",
       rows: activeSheet.rows.map((row) => ({ ...row, id: createId() }))
     };
@@ -511,9 +527,9 @@ export default function App() {
     const danteRows = sorted.filter((row) => groupForInstrument(row.instrument, row.sourceType) === "Dante / Tracks");
     const wirelessRows = includeWirelessInExport ? sorted.filter((row) => groupForInstrument(row.instrument, row.sourceType) === "Wireless") : [];
 
+    const headers = exportHeaders(activeSheet.showInputNumbers);
     function ExportRow({ row }) {
-      const translated = translatePatch(row.sourceType, row.input);
-      return <tr><td>{row.instrument}</td><td>{translated.foh}</td><td>{translated.broadcast}</td></tr>;
+      return <tr>{exportValues(row, activeSheet.showInputNumbers).map((value, index) => <td key={headers[index]}>{value}</td>)}</tr>;
     }
 
     return (
@@ -527,11 +543,11 @@ export default function App() {
           <h1>{activeSheet.title}</h1>
           {activeSheet.name && <p className="exportSubtitle">{activeSheet.name}</p>}
           <table className="exportTable">
-            <thead><tr><th>Instrument</th><th>FOH Patch</th><th>Broadcast Patch</th></tr></thead>
+            <thead><tr>{headers.map((header) => <th key={header}>{header}</th>)}</tr></thead>
             <tbody>
               {standardRows.map((row) => <ExportRow key={row.id} row={row} />)}
-              {danteRows.length > 0 && <><tr className="sectionRow"><td colSpan="3">DANTE</td></tr>{danteRows.map((row) => <ExportRow key={row.id} row={row} />)}</>}
-              {wirelessRows.length > 0 && <><tr className="sectionRow"><td colSpan="3">WIRELESS</td></tr>{wirelessRows.map((row) => <ExportRow key={row.id} row={row} />)}</>}
+              {danteRows.length > 0 && <><tr className="sectionRow"><td colSpan={headers.length}>DANTE</td></tr>{danteRows.map((row) => <ExportRow key={row.id} row={row} />)}</>}
+              {wirelessRows.length > 0 && <><tr className="sectionRow"><td colSpan={headers.length}>WIRELESS</td></tr>{wirelessRows.map((row) => <ExportRow key={row.id} row={row} />)}</>}
             </tbody>
           </table>
         </div>
@@ -601,7 +617,14 @@ export default function App() {
               <label><span>Date</span><input disabled={isFinal} className="dateInput" type="date" value={activeSheet.date} onChange={(e) => updateSheetDate(e.target.value)} /></label>
               <label><span>Sheet Name</span><input disabled={isFinal} value={activeSheet.name || ""} placeholder="Optional name, e.g. Baptism Sunday" onChange={(e) => updateActiveSheet((sheet) => ({ ...sheet, name: e.target.value }))} /></label>
             </div>
-            <div className="tableWrap"><table><thead><tr><th>Instrument</th><th>Source</th><th>Physical Input</th><th>FOH Patch</th><th>Broadcast Patch</th><th></th></tr></thead><tbody>
+            <label className="checkboxRow">
+              <input type="checkbox" disabled={isFinal} checked={Boolean(activeSheet.showInputNumbers)} onChange={(event) => {
+                const showInputNumbers = event.target.checked;
+                updateActiveSheet((sheet) => ({ ...sheet, showInputNumbers }));
+              }} />
+              Show FOH and Broadcast IP numbers
+            </label>
+            <div className="tableWrap"><table><thead><tr><th>Instrument</th><th>Source</th><th>Physical Input</th><th>FOH Patch</th><th>Broadcast Patch</th>{activeSheet.showInputNumbers && <><th>FOH IP#</th><th>Broadcast IP#</th></>}<th></th></tr></thead><tbody>
               {visibleRows.map((row) => {
                 const translated = translatePatch(row.sourceType, row.input);
                 const hasConflict = conflicts.some((conflict) => conflict.input === formatPhysicalPatch(row));
@@ -609,7 +632,20 @@ export default function App() {
                   <td><select disabled={isFinal} value={row.instrument} onChange={(e) => updateRow(row.id, "instrument", e.target.value)}><option value="">Select Instrument</option>{instrumentGroups.map((group) => <optgroup key={group.label} label={group.label}>{group.instruments.map((instrument) => <option key={instrument} value={instrument}>{instrument}</option>)}</optgroup>)}</select></td>
                   <td><select disabled={isFinal} value={row.sourceType} onChange={(e) => updateRow(row.id, "sourceType", e.target.value)}>{sourceTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></td>
                   <td><select disabled={isFinal} value={row.input} onChange={(e) => updateRow(row.id, "input", Number(e.target.value))}>{getInputOptions(row.sourceType).map((input) => <option key={input} value={input}>ch{input}</option>)}</select></td>
-                  <td className="patch">{translated.foh}</td><td className="patch">{translated.broadcast}</td><td><button disabled={isFinal} onClick={() => deleteRow(row.id)}>Delete</button></td>
+                  <td className="patch">{translated.foh}</td><td className="patch">{translated.broadcast}</td>
+                  {activeSheet.showInputNumbers && [
+                    ["fohIp", "FOH IP#"],
+                    ["broadcastIp", "Broadcast IP#"]
+                  ].map(([field, label]) => (
+                    <td key={field}>
+                      <input aria-label={label + " for " + row.instrument} style={{ width: "6ch" }} type="text" inputMode="numeric" disabled={isFinal}
+                        value={row[field] ?? ""} onChange={(event) => {
+                          const value = event.target.value;
+                          if (/^(?:[1-9]\d*)?$/.test(value)) updateRow(row.id, field, value);
+                        }} />
+                    </td>
+                  ))}
+                  <td><button disabled={isFinal} onClick={() => deleteRow(row.id)}>Delete</button></td>
                 </tr>
               })}
             </tbody></table></div>
