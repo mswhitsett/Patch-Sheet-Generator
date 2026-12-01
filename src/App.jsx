@@ -278,16 +278,22 @@ function safeFileName(value) {
     .replaceAll(" ", "_");
 }
 
+const consoleInputs = [
+  { field: "fohIp", label: "FOH IP#" },
+  { field: "broadcastIp", label: "Broadcast IP#" },
+  { field: "monitorsIp", label: "Monitors IP#" }
+];
+
 function exportHeaders(showInputNumbers) {
   const headers = ["Instrument", "FOH Patch", "Broadcast Patch"];
-  if (showInputNumbers) headers.push("FOH IP#", "Broadcast IP#");
+  if (showInputNumbers) headers.push(...consoleInputs.map(({ label }) => label));
   return headers;
 }
 
 function exportValues(row, showInputNumbers) {
   const patch = translatePatch(row.sourceType, row.input);
   const values = [row.instrument, patch.foh, patch.broadcast];
-  if (showInputNumbers) values.push(row.fohIp ?? "", row.broadcastIp ?? "");
+  if (showInputNumbers) values.push(...consoleInputs.map(({ field }) => row[field] ?? ""));
   return values;
 }
 
@@ -302,7 +308,7 @@ function createPatchSheetPdf(sheet, options = {}) {
   const subtitleY = titleY + 20;
   const tableTop = margin.top + (sheet.name ? 66 : 48);
   const rowHeight = 20;
-  const colWidths = sheet.showInputNumbers ? [120, 120, 128, 70, 102] : [170, 150, 160];
+  const colWidths = sheet.showInputNumbers ? [105, 100, 100, 65, 88, 82] : [170, 150, 160];
   const tableWidth = colWidths.reduce((sum, width) => sum + width, 0);
   const startX = (pageWidth - tableWidth) / 2;
   const bottomLimit = pageHeight - margin.bottom;
@@ -333,7 +339,7 @@ function createPatchSheetPdf(sheet, options = {}) {
     doc.rect(x, y, width, height);
     doc.setTextColor(0, 0, 0);
     doc.setFont("helvetica", bold ? "bold" : "normal");
-    doc.setFontSize(12);
+    doc.setFontSize(sheet.showInputNumbers ? 10 : 12);
     doc.text(String(text || ""), x + 8, y + 14);
   }
 
@@ -622,9 +628,9 @@ export default function App() {
                 const showInputNumbers = event.target.checked;
                 updateActiveSheet((sheet) => ({ ...sheet, showInputNumbers }));
               }} />
-              Show FOH and Broadcast IP numbers
+              Show console IP numbers (FOH, Broadcast, Monitors)
             </label>
-            <div className="tableWrap"><table><thead><tr><th>Instrument</th><th>Source</th><th>Physical Input</th><th>FOH Patch</th><th>Broadcast Patch</th>{activeSheet.showInputNumbers && <><th>FOH IP#</th><th>Broadcast IP#</th></>}<th></th></tr></thead><tbody>
+            <div className="tableWrap"><table><thead><tr><th>Instrument</th><th>Source</th><th>Physical Input</th><th>FOH Patch</th><th>Broadcast Patch</th>{activeSheet.showInputNumbers && consoleInputs.map(({ field, label }) => <th key={field}>{label}</th>)}<th></th></tr></thead><tbody>
               {visibleRows.map((row) => {
                 const translated = translatePatch(row.sourceType, row.input);
                 const hasConflict = conflicts.some((conflict) => conflict.input === formatPhysicalPatch(row));
@@ -633,10 +639,7 @@ export default function App() {
                   <td><select disabled={isFinal} value={row.sourceType} onChange={(e) => updateRow(row.id, "sourceType", e.target.value)}>{sourceTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></td>
                   <td><select disabled={isFinal} value={row.input} onChange={(e) => updateRow(row.id, "input", Number(e.target.value))}>{getInputOptions(row.sourceType).map((input) => <option key={input} value={input}>ch{input}</option>)}</select></td>
                   <td className="patch">{translated.foh}</td><td className="patch">{translated.broadcast}</td>
-                  {activeSheet.showInputNumbers && [
-                    ["fohIp", "FOH IP#"],
-                    ["broadcastIp", "Broadcast IP#"]
-                  ].map(([field, label]) => (
+                  {activeSheet.showInputNumbers && consoleInputs.map(({ field, label }) => (
                     <td key={field}>
                       <input aria-label={label + " for " + row.instrument} style={{ width: "6ch" }} type="text" inputMode="numeric" disabled={isFinal}
                         value={row[field] ?? ""} onChange={(event) => {
