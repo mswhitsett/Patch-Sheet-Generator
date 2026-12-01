@@ -108,9 +108,7 @@ function nextSunday(fromDate = new Date()) {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
 }
 
-function getInputOptions(sourceType) {
-  return Array.from({ length: sourceType === "Dante" ? 9 : 16 }, (_, i) => i + 1);
-}
+const inputOptions = Array.from({ length: 16 }, (_, i) => i + 1);
 
 export function translatePatch(sourceType, physicalInput) {
   const input = Number(physicalInput);
@@ -524,7 +522,7 @@ export default function App() {
   }
 
   const modalStereoMate = getStereoMate(newInput.instrument);
-  const canAddStereoMate = isLeftStereoInstrument(newInput.instrument) && Number(newInput.input) < getInputOptions(newInput.sourceType).length;
+  const canAddStereoMate = isLeftStereoInstrument(newInput.instrument) && Number(newInput.input) < inputOptions.length;
   const includeWirelessInExport = !hideWireless;
 
   if (isExportView) {
@@ -590,7 +588,7 @@ export default function App() {
                 <div className="modalGrid">
                   <label><span>Instrument</span><select value={newInput.instrument} onChange={(e) => { const instrument = e.target.value; setNewInput((current) => ({ ...current, instrument, sourceType: danteInstruments.includes(instrument) ? "Dante" : current.sourceType, addStereoMate: isLeftStereoInstrument(instrument) ? current.addStereoMate : false })); }}><option value="">Select Instrument</option>{instrumentGroups.map((group) => <optgroup key={group.label} label={group.label}>{group.instruments.map((instrument) => <option key={instrument} value={instrument}>{instrument}</option>)}</optgroup>)}</select></label>
                   <label><span>Source</span><select className={popupConflict ? "inputConflict" : ""} value={newInput.sourceType} onChange={(e) => setNewInput((current) => ({ ...current, sourceType: e.target.value, input: 1 }))}>{sourceTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></label>
-                  <label><span>Channel</span><select className={popupConflict ? "inputConflict" : ""} value={newInput.input} onChange={(e) => setNewInput((current) => ({ ...current, input: Number(e.target.value) }))}>{getInputOptions(newInput.sourceType).map((input) => <option key={input} value={input}>ch{input}</option>)}</select></label>
+                  <label><span>Channel</span><select className={popupConflict ? "inputConflict" : ""} value={newInput.input} onChange={(e) => setNewInput((current) => ({ ...current, input: Number(e.target.value) }))}>{inputOptions.map((input) => <option key={input} value={input}>ch{input}</option>)}</select></label>
                 </div>
                 {popupConflict && <p className="modalConflict">Already assigned to {popupConflict.instrument || "Unnamed input"} on {formatPhysicalPatch(popupConflict)}.</p>}
                 {lastAddedInput && <p className="lastAdded">Last added: {lastAddedInput.instrument} on {lastAddedInput.sourceType} ch{lastAddedInput.input}</p>}
@@ -637,7 +635,7 @@ export default function App() {
                 return <tr key={row.id} className={hasConflict ? "conflictRow" : ""}>
                   <td><select disabled={isFinal} value={row.instrument} onChange={(e) => updateRow(row.id, "instrument", e.target.value)}><option value="">Select Instrument</option>{instrumentGroups.map((group) => <optgroup key={group.label} label={group.label}>{group.instruments.map((instrument) => <option key={instrument} value={instrument}>{instrument}</option>)}</optgroup>)}</select></td>
                   <td><select disabled={isFinal} value={row.sourceType} onChange={(e) => updateRow(row.id, "sourceType", e.target.value)}>{sourceTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></td>
-                  <td><select disabled={isFinal} value={row.input} onChange={(e) => updateRow(row.id, "input", Number(e.target.value))}>{getInputOptions(row.sourceType).map((input) => <option key={input} value={input}>ch{input}</option>)}</select></td>
+                  <td><select disabled={isFinal} value={row.input} onChange={(e) => updateRow(row.id, "input", Number(e.target.value))}>{inputOptions.map((input) => <option key={input} value={input}>ch{input}</option>)}</select></td>
                   <td className="patch">{translated.foh}</td><td className="patch">{translated.broadcast}</td>
                   {activeSheet.showInputNumbers && consoleInputs.map(({ field, label }) => (
                     <td key={field}>
